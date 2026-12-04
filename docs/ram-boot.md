@@ -3,11 +3,11 @@
 This loads an OpenWrt kernel into RAM through the bootloader and runs it. It
 doesn't install anything: power-cycle the router and it boots stock again.
 
-> **Use the RAM-test image for testing.** The production image attaches
-> and mounts the UBI area in slot A if it finds one, so on a router with
-> OpenWrt installed, a RAM boot would use (and write to) its settings. The
-> RAM-test image leaves slot A alone. Use the production image only to
-> install, as in [install.md](install.md).
+> **On a router with OpenWrt installed,** the RAM image attaches the UBI
+> area in slot A, as the installed system does. That's what reinstalling
+> needs, as in [install.md](install.md). The earlier series had a RAM-test
+> image that leaves slot A alone, at the tag
+> [`own-switch-series`](https://github.com/ShorterKing/openwrt-nokia-g140w-c/tree/own-switch-series).
 
 ## You need
 
@@ -15,12 +15,9 @@ doesn't install anything: power-cycle the router and it boots stock again.
   (GND, TX, RX; don't connect VCC).
 - A terminal that can send XMODEM files: Tera Term on Windows, or
   `minicom` with `lrzsz` on Linux.
-- An image ending in `-initramfs-kernel.bin` (see [building.md](building.md)):
-  - `...-nokia_g140w-c-bringup-initramfs-kernel.bin`: **RAM-test image**.
-    It's the same as production (switch under DSA, LAN4 = WAN), but it
-    never writes slot A and checks the bad-block pool size. Use this one.
-  - `...-nokia_g140w-c-initramfs-kernel.bin`: production image, used for
-    [installing](install.md).
+- The RAM image, `...-nokia_g140w-c-initramfs-kernel.bin`, from the
+  [releases](https://github.com/ShorterKing/openwrt-nokia-g140w-c/releases) or
+  [built yourself](building.md).
 
 ## Steps
 
@@ -31,17 +28,17 @@ doesn't install anything: power-cycle the router and it boots stock again.
    - Linux: `printf '%x\n' $(stat -c %s file.bin)`
    - PowerShell: `'{0:x}' -f (Get-Item file.bin).Length`
 4. Tell the bootloader to receive the file at `0x80020000`. For example, for
-   a file of 7571225 bytes (`0x738719`):
+   a file of 7209283 bytes (`0x6e0143`):
 
    ```
-   xmdm 80020000 738719
+   xmdm 80020000 6e0143
    ```
 
 5. Start sending **right away**: the bootloader gives up after about
    30 seconds and prints `received len=fffffffd`. In Tera Term, use
    **File → Transfer → XMODEM → Send**, pick the file and choose **CRC**. The
-   transfer runs at about 10 KiB/s, so a 10.6 MiB image takes about
-   18 minutes.
+   transfer runs at about 10 KiB/s, so a 7 MiB image takes about
+   12 minutes.
 6. When it finishes, check the image landed and start it:
 
    ```
@@ -58,7 +55,8 @@ OpenWrt boots on the serial console. Press Enter to get a root shell.
 - Connect a computer to **LAN1, LAN2 or LAN3**. **LAN4 is the WAN port**:
   plug it into your main router or modem, and OpenWrt gets an address there
   by DHCP.
-- LuCI is at `http://192.168.1.1`. Log in as `root` with an empty password.
+- Log in with `ssh root@192.168.1.1`, with an empty password. Builds with
+  LuCI (`config/diffconfig-extras`) also have it at `http://192.168.1.1`.
 - If your main network also uses `192.168.1.x`, move the router's LAN first,
   from the serial console:
 
@@ -67,11 +65,11 @@ OpenWrt boots on the serial console. Press Enter to get a root shell.
   ```
 
   Set the netmask together with the address: without it the LAN ends up as a
-  /32 and DHCP refuses to start. LuCI then moves to `http://192.168.50.1`.
-- Wi-Fi is off by default. The RAM-test image uses the reference unit's
-  calibration, so your radios may perform a little worse than once
-  installed. To turn Wi-Fi on from the serial console, with your own
-  country code and password:
+  /32 and DHCP refuses to start. The router then answers at `192.168.50.1`.
+- On a router that never had OpenWrt, the RAM image has no Wi-Fi: the
+  radios wait for the calibration volume, which the [install](install.md)
+  creates. Once installed, Wi-Fi is off by default. To turn it on from the
+  serial console, with your own country code and password:
 
   ```
   for r in 0 1; do uci set wireless.radio$r.country=IN; uci set wireless.default_radio$r.encryption=psk2; uci set wireless.default_radio$r.key='your-password'; uci set wireless.default_radio$r.disabled=0; done; uci commit wireless; wifi reload

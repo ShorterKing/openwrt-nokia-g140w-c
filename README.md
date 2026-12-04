@@ -13,9 +13,10 @@ of scope, because their drivers are closed.
 > Wi-Fi, the LAN ports and the separate WAN port work, and routing keeps up
 > with a 100 Mbit/s line. A second unit, an ISP-locked one that never had
 > OpenWrt, now runs it from flash too.
-> The fixes are on their way into OpenWrt and Linux: see
-> [Upstream status](#upstream-status). There are no downloadable images yet:
-> build them as in [docs/building.md](docs/building.md).
+> The interrupt fix is accepted into Linux and the device support is in
+> review in OpenWrt: see [Upstream status](#upstream-status). Test images of
+> the OpenWrt pull request are on the [Releases](https://github.com/ShorterKing/openwrt-nokia-g140w-c/releases) page, or build
+> them as in [docs/building.md](docs/building.md).
 
 ## What works
 
@@ -45,6 +46,11 @@ link and traffic, the USB LED lights when a USB device is plugged in, and
 the 2.4 GHz LED shows Wi-Fi activity. The WAN and USB LEDs were checked on
 hardware.
 
+These results come from builds of the earlier series, most with its extras
+configuration. The release images have OpenWrt's default packages and no
+LuCI: USB storage, file sharing, tethering and WireGuard need the packages
+that `config/diffconfig-extras` adds.
+
 ## Performance
 
 Measured on the reference unit as the router of a 100 Mbit/s fibre line,
@@ -58,9 +64,9 @@ with LAN4 connected to the ISP's router and a PC on LAN2:
 | Ping to 1.1.1.1, idle and during a download | 8 ms average in both cases |
 | Router CPU during a full-speed download | About 90% of one thread |
 
-These were measured with the RAM-test image built from the patch series,
-and downloads ran at the same speed (109 Mbit/s) on the installed system.
-Getting there took several fixes, all in the patch series:
+These were measured with the RAM-test image of the earlier series, and
+downloads ran at the same speed (109 Mbit/s) on the installed system.
+Getting there took several fixes, all in that series:
 
 - **13 Mbit/s** with the Ethernet driver version that OpenWrt ships.
   Transmit completions arrived late, so the kernel held each transmit queue
@@ -81,11 +87,19 @@ Getting there took several fixes, all in the patch series:
   each packet as it arrives costs more CPU at full speed than the old
   accidental batching: about 90% instead of 77%.
 
+The release images, built from the OpenWrt pull request, don't have the
+receive alignment, the 512 descriptors or the interrupt fix yet. They are
+in econet_eth PR #17 and OpenWrt PR #26744, so until those land, expect
+about 60 Mbit/s through the router and the old ping times.
+
 Two more driver fixes make the network come up on every boot. Before them,
 some boots received nothing at all: the driver could lose its first
 receive interrupt while starting, or the link between the LAN switch chip
 and the CPU could come up corrupting every frame. Both are described in
-[the hardware notes](docs/hardware.md).
+[the hardware notes](docs/hardware.md). The release images have both: the
+first through the driver update in PR #25330, the second through Caleb's
+DSA support, which brought the link up cleanly in every driver reload
+tested on two units.
 
 The six Ethernet driver fixes are also kept as commits on top of the
 driver's own repository, in
@@ -130,6 +144,9 @@ The full GPIO, LED, button, MAC and flash maps are in
 
 ## Try it
 
+- **Download:** test images of the OpenWrt pull request are on the
+  [Releases](https://github.com/ShorterKing/openwrt-nokia-g140w-c/releases) page, built from
+  `patches/` and `config/diffconfig`.
 - **Boot from RAM:** [docs/ram-boot.md](docs/ram-boot.md). This uses a serial
   adapter and the bootloader's XMODEM command, and power-cycling returns to
   stock.
@@ -144,18 +161,18 @@ project that owns the code:
 
 | Change | Submitted to | Status |
 |---|---|---|
-| Interrupt controller: deliver odd-numbered interrupts | OpenWrt ([PR #26744](https://github.com/openwrt/openwrt/pull/26744)) and the Linux kernel ([patch series v2](https://lore.kernel.org/all/20261124-en751221-intc-all-lines-v2-0-a33a520aac81@gmail.com/)) | In review. Caleb James DeLisle tested v1 and gave his Tested-by |
-| Ethernet driver: don't lose the first receive interrupt | The driver's repository ([econet_eth PR #19](https://github.com/cjdelisle/econet_eth/pull/19)) | In review |
+| Interrupt controller: deliver odd-numbered interrupts | The Linux kernel ([79c94a0c661c](https://git.kernel.org/tip/79c94a0c661ceadfa44ad7df29edd50536325364)) and OpenWrt ([PR #26744](https://github.com/openwrt/openwrt/pull/26744)) | Accepted into Linux, queued for 7.5, with Caleb James DeLisle's Tested-by. The OpenWrt PR backports it to OpenWrt's 6.18 kernel and is in review |
+| Ethernet driver: don't lose the first receive interrupt | The driver's repository ([econet_eth PR #19](https://github.com/cjdelisle/econet_eth/pull/19)) | Accepted ([467c742](https://github.com/cjdelisle/econet_eth/commit/467c742159)), and part of the driver update in OpenWrt PR #25330 |
 | Ethernet driver: aligned receive buffers, more descriptors | Tested on this router for another contributor's [econet_eth PR #17](https://github.com/cjdelisle/econet_eth/pull/17) | In review |
-| Device support for the G-140W-C | OpenWrt, on top of the switch support below ([PR #25330](https://github.com/openwrt/openwrt/pull/25330)) | Planned |
+| Device support for the G-140W-C | OpenWrt ([PR #26932](https://github.com/openwrt/openwrt/pull/26932)), on top of the switch support below ([PR #25330](https://github.com/openwrt/openwrt/pull/25330)) | In review |
 
-This port drives the LAN switch with its own changes to the Ethernet driver
-and the mainline `mt7530` driver. Caleb James DeLisle, the author of the
-Ethernet driver, has DSA switch support for EcoNet in review in OpenWrt
-([PR #25330](https://github.com/openwrt/openwrt/pull/25330)). An earlier
-version of it ran on this router at full line speed in a RAM test, so the
-OpenWrt submission will build on it, and the switch patches here will be
-replaced.
+The earlier series drove the LAN switch with its own changes to the
+Ethernet driver and the mainline `mt7530` driver. Caleb James DeLisle, the
+author of the Ethernet driver, has DSA switch support for EcoNet in review
+in OpenWrt ([PR #25330](https://github.com/openwrt/openwrt/pull/25330)).
+An earlier version of it ran on this router at full line speed in a RAM
+test, so the OpenWrt submission builds on it, and so does this repository
+now.
 
 ## Known issues
 
@@ -169,10 +186,9 @@ replaced.
   that takes a lock shared by the PCIe and Wi-Fi drivers. Forwarding is only fast
   with all network work on one thread. With both, a 10-hour test with both
   radios loaded passed.
-- The RAM-test image carries the reference unit's Wi-Fi calibration, since
-  it doesn't touch slot A. Other units' radios work with it, but may
-  perform a little worse. Installed systems use their own unit's
-  calibration.
+- On a router that never had OpenWrt, the RAM image has no Wi-Fi: the
+  radios wait for the calibration volume, which the install creates.
+  Installed systems use their own unit's calibration.
 - Installing on a router that never had OpenWrt works: on the Tata Play
   Fiber unit, slot A held stock firmware, and the steps in
   [docs/install.md](docs/install.md) went through unchanged (24 November
@@ -200,10 +216,14 @@ replaced.
 
 | Path | Contents |
 |---|---|
-| `patches/` | The OpenWrt changes as a patch series (apply with `git am`) |
-| `config/diffconfig` | Build configuration |
+| `patches/` | The patch series of OpenWrt PR #26932 (apply with `git am`, see [docs/building.md](docs/building.md)) |
+| `config/diffconfig` | Build configuration of the release images |
+| `config/diffconfig-extras` | The same, with LuCI and the extras |
 | `tools/g140wc-probe` | Bring-up helper for RAM-booted images |
-| `docs/` | Hardware notes, RAM boot guide, build guide |
+| `docs/` | Hardware notes, RAM boot, install and build guides |
+
+The earlier series, with the port's own switch support, the speed fixes and
+the RAM-test image, is at the tag [`own-switch-series`](https://github.com/ShorterKing/openwrt-nokia-g140w-c/tree/own-switch-series).
 
 ## Roadmap
 
@@ -215,7 +235,8 @@ replaced.
 3. Lower the CPU load: interrupt coalescing in the Ethernet driver, and the
    CPU's second hardware thread.
 4. Get the fixes and the device support into OpenWrt (see
-   [Upstream status](#upstream-status)), then publish images.
+   [Upstream status](#upstream-status)). Until then, test images of the
+   pull request are on the Releases page.
 
 ## Credits
 

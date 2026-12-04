@@ -11,16 +11,15 @@ its settings, so you can switch back to it at any time.
 
 - Everything from the [RAM boot guide](ram-boot.md): a 3.3 V serial adapter
   and a terminal that can send XMODEM.
-- Two images built from this repository (see [building.md](building.md)):
-  - `...-nokia_g140w-c-initramfs-kernel.bin`: the **production** RAM image.
-    Not the `-bringup-` one, which doesn't touch slot A and refuses to
-    install.
+- The two images from the [releases](https://github.com/ShorterKing/openwrt-nokia-g140w-c/releases),
+  or built from this repository (see [building.md](building.md)):
+  - `...-nokia_g140w-c-initramfs-kernel.bin`, the RAM image.
   - `...-nokia_g140w-c-squashfs-sysupgrade.bin`.
 
 ## 1. Boot OpenWrt from RAM
 
-Follow the [RAM boot guide](ram-boot.md) with the production initramfs
-image. Connect only your computer, to LAN1–LAN3, and leave the WAN port
+Follow the [RAM boot guide](ram-boot.md) with the initramfs image.
+Connect only your computer, to LAN1–LAN3, and leave the WAN port
 (LAN4) unplugged: the RAM image uses `192.168.1.1`, which many home
 networks use too.
 
@@ -49,8 +48,8 @@ ssh root@192.168.1.1 "cat > /tmp/sysupgrade.bin" < openwrt-econet-en751221-nokia
 ssh root@192.168.1.1 "sysupgrade -n /tmp/sysupgrade.bin"
 ```
 
-The LuCI page *System → Backup / Flash Firmware* works too: untick *Keep
-settings*.
+With LuCI, the page *System → Backup / Flash Firmware* works too: untick
+*Keep settings*.
 
 The upgrade then:
 
@@ -126,8 +125,7 @@ the other slot by itself: power-cycle the router nine times and the stock
 firmware comes up. OpenWrt resets the count after every boot, so this
 doesn't happen during normal use.
 
-To get back to OpenWrt from there, boot the production image from RAM as
-in step 1. Its `sysupgrade` reinstalls OpenWrt to slot A and selects it
+To get back to OpenWrt from there, boot the RAM image as in step 1. Its `sysupgrade` reinstalls OpenWrt to slot A and selects it
 again. To keep your settings, use the backup that the failed upgrade left
 in slot A, if there is one: mount `rootfs_data` read-only, copy
 `upper/sysupgrade.tgz` out, unmount, and pass it with `-f`:
@@ -158,6 +156,10 @@ On the reference unit:
   RAM boot and `sysupgrade -f` with a settings backup.
 
 The first install there was done by hand, with the steps the upgrade now
-automates. Not tried yet: installing onto a router that never had
-OpenWrt (slot A still holds a stock image, so the upgrade formats it as
-UBI first).
+automates. Installing onto a router that never had OpenWrt worked on a
+second unit, from Tata Play Fiber (24 November 2026): slot A held a stock
+image, and the upgrade formatted it as UBI first.
+
+These tests used builds of the earlier series. The pull request's images
+install the same way: the second unit was upgraded with `sysupgrade -n`
+to a build of it, with the speed fixes on top, and booted from flash.

@@ -4,6 +4,13 @@ Everything here was checked on a real unit unless marked otherwise. Sources:
 the stock UART boot log, the stock firmware (kernel modules and tools), and
 tests from the bootloader and from RAM-booted OpenWrt.
 
+Where these notes say *the patch series* or *this port*, they mean the
+earlier series (tag `own-switch-series`), which had its own switch support.
+The current series is OpenWrt pull request
+[#26932](https://github.com/openwrt/openwrt/pull/26932), which uses Caleb
+James DeLisle's DSA support from
+[#25330](https://github.com/openwrt/openwrt/pull/25330) instead.
+
 ## Overview
 
 | Part | Details |
@@ -188,9 +195,11 @@ the timer tick drifted. Three checks pinned it down:
 - a 1 ms sleep loop on the router, which adds timer interrupts, made the
   latency flat.
 
-This port chains the controller to IP2–IP6. IP7 is left out because the
+The fix chains the controller to IP2–IP6. IP7 is left out because the
 CPU can also signal its own timer on it; only IRQ 31, which is unused,
-would need it. With the fix, the router answers pings in under 1 ms, and
+would need it. The fix is accepted into Linux for 7.5, and OpenWrt pull
+request [#26744](https://github.com/openwrt/openwrt/pull/26744) backports
+it. The release images, built from #26932 alone, don't have it yet. With the fix, the router answers pings in under 1 ms, and
 pings through it to 1.1.1.1 dropped from 14 to 8 ms. The `econet-eth`
 driver's comments describe the same symptom for transmit completions
 ("in practice the timer tick") and work around it with a 150 µs poll
@@ -299,9 +308,11 @@ the upgrade removes `rootfs_data` and creates the volume first;
 `rootfs_data` is recreated right after, and the settings to keep are saved
 in RAM by then.
 
-The RAM-test image doesn't attach slot A's UBI, so it carries the reference
-unit's tables instead. Other units' radios work with them, but may perform
-a little worse.
+The RAM-test image of the earlier series doesn't attach slot A's UBI, so
+it carries the reference unit's tables instead. Other units' radios work
+with them, but may perform a little worse. The release's RAM image has no
+such copy: its radios wait for the volume, so on a router that never had
+OpenWrt, they only come up after the install.
 
 ## MAC addresses
 

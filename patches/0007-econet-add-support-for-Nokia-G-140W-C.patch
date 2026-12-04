@@ -1,7 +1,7 @@
-From b349aadd6b2c1d4155915be703dd13ebfc72ab38 Mon Sep 17 00:00:00 2001
-From: ShorterKing <84120105+ShorterKing@users.noreply.github.com>
-Date: Sun, 15 Nov 2026 09:36:47 +0000
-Subject: [PATCH 14/15] econet: add support for Nokia G-140W-C
+From 167cf5e169179870432104c1f3d2ce72884cefe1 Mon Sep 17 00:00:00 2001
+From: Akshat Singh <automobilehacks@gmail.com>
+Date: Sun, 15 Nov 2026 08:21:02 +0000
+Subject: [PATCH 7/7] econet: add support for Nokia G-140W-C
 
 The Nokia G-140W-C is a GPON ONT with four gigabit LAN ports and
 dual-band Wi-Fi, which ISPs in India such as ACT Fibernet and Tata Play
@@ -10,18 +10,28 @@ Fiber supply.
 Hardware:
  - SoC: EcoNet EN7526G (EN751221 family), MIPS 34Kc, 2 threads, 900 MHz
  - RAM: 512 MiB DDR3 (Linux can use the first 0x1b800000 bytes)
- - Flash: 256 MiB SPI-NAND (Winbond W25M02GV) with the vendor BMT
+ - Flash: 256 MiB SPI-NAND (Winbond W25M02GV or Toshiba TC58CVG1S3H)
+   with the vendor BMT
  - Ethernet: 4x 1 GbE on ports 1-4 of the MT7530 module in the SoC,
    linked over TRGMII to the on-die switch
- - Wi-Fi 2.4 GHz: MT7592 (mt7603) on PCIe RC0
- - Wi-Fi 5 GHz: MT7612E (mt76x2) on PCIe RC1
+ - Wi-Fi 2.4 GHz: MT7592 (mt7603), 2x2 802.11n, on PCIe RC0
+ - Wi-Fi 5 GHz: MT7612E (mt76x2), 2x2 802.11ac, on PCIe RC1
  - USB: 2 ports (xHCI)
  - LEDs: power, PON, LOS, Internet, phone and USB on GPIOs; 2.4 GHz
    WLAN on the MT7592 LED pin
  - Buttons: reset (GPIO 0), LED on/off (GPIO 5)
- - Serial: 115200 8N1
+ - Serial: 3-pin header at the board edge next to the USB ports. From
+   the pin marked with an arrow: TX, RX, GND. 3.3 V, 115200 8N1
+ - Power: 12 V DC, 1.5 A
 
 Not supported: GPON and VoIP (closed vendor drivers).
+
+MAC addresses, from the base address at 0x3e in the "ri" partition
+(the value the stock ritool reports as MACAddress):
+ - LAN: base
+ - WAN: base + 1
+ - 2.4 GHz: base + 9
+ - 5 GHz: base + 0xd
 
 The flash layout and bootloader match the Nokia G-240G-E. OpenWrt goes
 into firmware slot A ("tclinux"): a 4 MiB TRX kernel followed by UBI.
@@ -63,30 +73,71 @@ scatter-gather offload, so the CPU would split and checksum every merged
 packet again before forwarding it: downloads through the device ran at
 97 Mbit/s with GRO and 111 Mbit/s without.
 
-Installation: boot the initramfs kernel through the bootloader's XMODEM
-command and run sysupgrade -n with the sysupgrade image. Before writing,
-it copies the bootram and the Wi-Fi calibration, and selects slot A with
-en75_chboot. There is no
-factory image, since slot A needs the bootram, which only the router has.
+Installation, over the serial console:
+ 1. Connect a PC to LAN1, LAN2 or LAN3 and leave LAN4 (WAN) unplugged.
+ 2. Power on the router and press any key within 1 second to get the
+    bldr> prompt. On some ISP units the prompt is password-protected,
+    and the ISP has to provide the password.
+ 3. Run "xmdm 80020000 <image size in hex>" and send
+    openwrt-econet-en751221-nokia_g140w-c-initramfs-kernel.bin with
+    XMODEM-CRC right away (it takes about 18 minutes), then run
+    "jump 80020000".
+ 4. OpenWrt comes up at 192.168.1.1. Back up the partitions, for
+    example with "cat /dev/mtdN" over SSH.
+ 5. Copy openwrt-econet-en751221-nokia_g140w-c-squashfs-sysupgrade.bin
+    to /tmp and run "sysupgrade -n" with it. Before writing, it copies
+    the bootram and the Wi-Fi calibration from the router and selects
+    slot A with en75_chboot.
+There is no factory image, since slot A needs the bootram, which only
+the router has.
 
-Tested on a G-140W-C: Wi-Fi on both bands, LAN1-LAN3 bridged and LAN4
-as WAN with DHCP, the WAN LEDs, routing a 100 Mbit/s line at full speed,
-booting from flash with settings kept across reboots and the boot count
-cleared on each boot, sysupgrade of the installed system with settings
-kept, switching to stock with en75_chboot factory and back, and a
-sysupgrade from the RAM-booted initramfs that created the calibration
-volume, after which both radios used the same calibration as with the
-tables in the device tree.
+Reverting to stock: "en75_chboot factory; reboot" boots the stock
+firmware from slot B with its old settings. To return, boot the
+initramfs image as above and run "en75_chboot openwrt" and power-cycle,
+or run sysupgrade again.
+
+Tested on two G-140W-C units. With the DSA support from the commits
+before this one, from a RAM-booted image (an earlier version of it on
+the first unit):
+ - first unit: a client on LAN1 and LAN4 as WAN with DHCP, the WAN
+   LEDs, routing a 100 Mbit/s line at full speed, and 50 reloads of the
+   switch drivers, each followed by a clean TRGMII link
+ - second unit: a client on LAN1 and LAN4 as WAN with DHCP, TCP from
+   the device to the client at 177 Mbit/s, and 10 reloads of the switch
+   drivers with all TRGMII lanes calibrated each time and no CRC errors
+   or drops on the CPU port
+The full-speed routing needs the RX alignment change in econet_eth PR
+#17: without it, emulated unaligned header accesses limit routing to
+about 60 Mbit/s.
+
+The second unit then ran it installed in slot A, with econet_eth PR #17,
+512 RX descriptors and the interrupt fix from OpenWrt PR #26744 on top,
+after a sysupgrade -n from the earlier setup below: it booted from flash
+with the same TRGMII calibration and routed for an hour with no new
+kernel warnings and no CRC errors or drops on the CPU port.
+
+Before that, with the same device support on an earlier switch driver
+setup, installed in slot A: Wi-Fi on both bands, both USB ports (storage
+and Android tethering), booting from flash with settings kept across
+reboots and the boot count cleared on each boot, sysupgrade of the
+installed system with settings kept, switching to stock with en75_chboot
+factory and back, and a sysupgrade from the RAM-booted initramfs that
+created the calibration volume, after which both radios used the same
+calibration as with the tables in the device tree. On the second unit,
+which had never run OpenWrt, that install went the same way from its
+stock firmware in slot A.
+
+Signed-off-by: Akshat Singh <automobilehacks@gmail.com>
 ---
  .../econet/base-files/etc/board.d/01_leds     |   5 +
- .../econet/base-files/etc/board.d/02_network  |  13 +
+ .../econet/base-files/etc/board.d/02_network  |  20 +-
  .../econet/base-files/etc/init.d/bootcount    |  15 +
- .../econet/base-files/lib/upgrade/nokia.sh    | 221 ++++++++++
+ .../econet/base-files/lib/upgrade/nokia.sh    | 221 +++++++++++
  .../econet/base-files/lib/upgrade/platform.sh |  36 ++
  .../linux/econet/base-files/sbin/en75_chboot  |  13 +
- .../econet/dts/en751221_nokia_g140w-c.dts     | 392 ++++++++++++++++++
- target/linux/econet/image/en751221.mk         |  24 ++
- 8 files changed, 719 insertions(+)
+ .../econet/dts/en751221_nokia_g140w-c.dts     | 346 ++++++++++++++++++
+ target/linux/econet/image/en751221.mk         |  26 ++
+ 8 files changed, 679 insertions(+), 3 deletions(-)
  create mode 100755 target/linux/econet/base-files/etc/init.d/bootcount
  create mode 100644 target/linux/econet/base-files/lib/upgrade/nokia.sh
  create mode 100644 target/linux/econet/dts/en751221_nokia_g140w-c.dts
@@ -108,13 +159,16 @@ index 7b1a405171..6725bb939e 100644
  
  board_config_flush
 diff --git a/target/linux/econet/base-files/etc/board.d/02_network b/target/linux/econet/base-files/etc/board.d/02_network
-index 8bb6b25b0b..4b6e24e254 100644
+index 42e860760a..c5f7efcd17 100644
 --- a/target/linux/econet/base-files/etc/board.d/02_network
 +++ b/target/linux/econet/base-files/etc/board.d/02_network
-@@ -14,6 +14,14 @@ econet_setup_interfaces()
- 	jiofiber,jcow414)
- 		ucidef_set_interface_lan "lan1 lan2 lan3 lan4"
- 		;;
+@@ -6,11 +6,20 @@ econet_setup_interfaces()
+ {
+ 	local board="$1"
+ 
+-	ucidef_set_interface_lan "lan1 lan2 lan3 lan4"
+-
+ 	case "$board" in
 +	nokia,g140w-c)
 +		ucidef_set_interfaces_lan_wan "lan1 lan2 lan3" "lan4"
 +		# econet-eth has no checksum or scatter-gather offload, so GRO
@@ -123,21 +177,27 @@ index 8bb6b25b0b..4b6e24e254 100644
 +			ucidef_set_network_device_gro "$port" 0
 +		done
 +		;;
- 	*)
- 		# The remaining boards have no DSA switch driver yet.
- 		ucidef_set_interface_lan "eth0"
-@@ -33,6 +41,11 @@ econet_setup_macs()
- 		wan_mac="$(get_mac_gs3101)"
- 		[ -n "$wan_mac" ] && lan_mac="$(macaddr_add $wan_mac 1)"
+ 	tplink,archer-vr1200v-v2)
+-		ucidef_set_interface_wan "wan"
++		ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4" "wan"
++		;;
++	*)
++		ucidef_set_interface_lan "lan1 lan2 lan3 lan4"
+ 		;;
+ 	esac
+ }
+@@ -33,6 +42,11 @@ econet_setup_macs()
+ 		wan_mac=$(get_mac_ascii "$conffile" internetmac)
+ 		label_mac=$wan_mac
  		;;
 +	nokia,g140w-c)
 +		label_mac="$(mtd_get_mac_binary ri 0x3e)"
 +		lan_mac="$label_mac"
 +		wan_mac="$(macaddr_add "$label_mac" 1)"
 +		;;
- 	huawei,hg2821t-u)
- 		local conffile="/tmp/configuration_a/factory.conf"
- 		lan_mac=$(get_mac_ascii "$conffile" brmac)
+ 	esac
+ 
+ 	[ -n "$lan_mac" ] && ucidef_set_interface_macaddr "lan" "$lan_mac"
 diff --git a/target/linux/econet/base-files/etc/init.d/bootcount b/target/linux/econet/base-files/etc/init.d/bootcount
 new file mode 100755
 index 0000000000..473ee24ebc
@@ -470,10 +530,10 @@ index 165a3ebb7b..6a8968547f 100755
          part=$(part_named '"reservearea"')
 diff --git a/target/linux/econet/dts/en751221_nokia_g140w-c.dts b/target/linux/econet/dts/en751221_nokia_g140w-c.dts
 new file mode 100644
-index 0000000000..5caf587647
+index 0000000000..cbd32c4711
 --- /dev/null
 +++ b/target/linux/econet/dts/en751221_nokia_g140w-c.dts
-@@ -0,0 +1,392 @@
+@@ -0,0 +1,346 @@
 +// SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
 +/*
 + * Nokia G-140W-C (EcoNet EN7526G, 512 MiB DDR3, 256 MiB SPI-NAND W25M02GV,
@@ -489,7 +549,7 @@ index 0000000000..5caf587647
 +#include <dt-bindings/input/input.h>
 +#include <dt-bindings/leds/common.h>
 +
-+#include "en751221.dtsi"
++#include "en751221g.dtsi"
 +
 +/ {
 +	model = "Nokia G-140W-C";
@@ -796,83 +856,37 @@ index 0000000000..5caf587647
 +};
 +
 +/*
-+ * The LAN sockets are on the MT7530 multi-chip module inside the EN7526G
-+ * (CREV 0x75300001, MDIO address 31), not on the on-die switch at
-+ * 0x1fb58000. The MT7530's port 6 is linked over TRGMII to port 5 of the
-+ * on-die switch, which econet-eth keeps as a dumb switch between it and the
-+ * frame engine (port 6). The MDIO bus is the on-die switch's PHY access
-+ * controller; the on-die switch's own PHYs at 8-11 are not wired to sockets.
-+ *
-+ * LAN1-LAN4 are MT7530 ports 1-4 (LAN2 and LAN4 checked with the port
-+ * counters, matching the stock port map). Port 0 has a PHY but no socket.
-+ *
-+ * There is no reset line for the module, and the bootloader sets up the
-+ * TRGMII link (200 MHz clock, its own pad tuning). The econet compatible
-+ * makes the mt7530 driver keep that set-up.
++ * The LAN sockets are on the MT7530 module inside the EN7526G (MDIO address
++ * 31), behind port 5 of the on-die switch, which en751221g.dtsi sets up.
++ * LAN1-LAN4 are its ports 1-4 (LAN2 and LAN4 checked with the port counters,
++ * matching the stock port map). Port 0 has a PHY but no socket.
 + */
-+&switch0 {
-+	compatible = "econet,en751221-mt7530", "mediatek,mt7530";
-+	/delete-property/ mediatek,mcm;
-+	/delete-property/ reset-names;
++&gsw_port1 {
++	status = "okay";
++	label = "lan1";
++};
 +
-+	ports {
-+		port@1 {
-+			status = "okay";
-+			label = "lan1";
-+			phy-mode = "gmii";
-+			phy-handle = <&swphy1>;
-+		};
++&gsw_port2 {
++	status = "okay";
++	label = "lan2";
++};
 +
-+		port@2 {
-+			status = "okay";
-+			label = "lan2";
-+			phy-mode = "gmii";
-+			phy-handle = <&swphy2>;
-+		};
++&gsw_port3 {
++	status = "okay";
++	label = "lan3";
++};
 +
-+		port@3 {
-+			status = "okay";
-+			label = "lan3";
-+			phy-mode = "gmii";
-+			phy-handle = <&swphy3>;
-+		};
-+
-+		port@4 {
-+			reg = <4>;
-+			label = "lan4";
-+			phy-mode = "gmii";
-+			phy-handle = <&swphy4>;
-+		};
-+	};
-+
-+	mdio {
-+		#address-cells = <1>;
-+		#size-cells = <0>;
-+
-+		swphy1: ethernet-phy@1 {
-+			reg = <1>;
-+		};
-+
-+		swphy2: ethernet-phy@2 {
-+			reg = <2>;
-+		};
-+
-+		swphy3: ethernet-phy@3 {
-+			reg = <3>;
-+		};
-+
-+		swphy4: ethernet-phy@4 {
-+			reg = <4>;
-+		};
-+	};
++&gsw_port4 {
++	status = "okay";
++	label = "lan4";
 +};
 diff --git a/target/linux/econet/image/en751221.mk b/target/linux/econet/image/en751221.mk
-index ec96a5ac20..79a131448f 100644
+index ec96a5ac20..f4f4e22d6b 100644
 --- a/target/linux/econet/image/en751221.mk
 +++ b/target/linux/econet/image/en751221.mk
-@@ -54,6 +54,30 @@ define Device/nokia_g240g-e
+@@ -44,6 +44,32 @@ define Device/huawei_hg2821t-u
  endef
- TARGET_DEVICES += nokia_g240g-e
+ TARGET_DEVICES += huawei_hg2821t-u
  
 +# Kernel in a raw TRX at the start of slot A, squashfs + overlay in UBI after
 +# it (same scheme as the JioFiber/GS3101 boards), so sysupgrade and persistent
@@ -888,8 +902,10 @@ index ec96a5ac20..79a131448f 100644
 +  # RAM-booted initramfs installs it (see platform.sh).
 +  IMAGES := sysupgrade.bin
 +  TRX_LOADADDR := 0x80002000
++  # The bootram goes in at 0x3e0000, so the TRX (256-byte header + kernel)
++  # has to end before it. kernel-trx pads to 4 MiB, so check before it.
 +  KERNEL := kernel-bin | append-dtb | tclinux-free-bootbase-jump | lzma | \
-+    kernel-trx
++    check-size 4062976 | kernel-trx
 +  # RAM boot: tcboot's xmdm loads the image at 0x80020000 and the kernel
 +  # decompresses to 0x81000000, so the loader (image, 1 MiB DTB slot and
 +  # 4 MiB heap) has to end below that.
@@ -898,9 +914,9 @@ index ec96a5ac20..79a131448f 100644
 +endef
 +TARGET_DEVICES += nokia_g140w-c
 +
- define Device/smartfiber_xp8421-b
-   DEVICE_VENDOR := SmartFiber
-   DEVICE_MODEL := XP8421-B
+ define Device/nokia_g240g-e
+   DEVICE_VENDOR := Nokia
+   DEVICE_MODEL := G-240G-E
 -- 
 2.43.0
 

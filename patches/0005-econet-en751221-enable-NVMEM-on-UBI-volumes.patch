@@ -1,20 +1,22 @@
-From 0c19a3498cc11dc16a368d6b2d62b2790b08a493 Mon Sep 17 00:00:00 2001
-From: ShorterKing <84120105+ShorterKing@users.noreply.github.com>
-Date: Sun, 15 Nov 2026 09:36:47 +0000
-Subject: [PATCH 12/15] econet: en751221: enable NVMEM on UBI volumes
+From e4db19720f7cf251b58cd42ad1bf9454a2fadbcd Mon Sep 17 00:00:00 2001
+From: Akshat Singh <automobilehacks@gmail.com>
+Date: Sun, 15 Nov 2026 08:21:02 +0000
+Subject: [PATCH 5/7] econet: en751221: enable NVMEM on UBI volumes
 
 Let device trees describe NVMEM cells in UBI volumes, as the airoha,
 ath79 NAND and ipq806x targets do. The Nokia G-140W-C keeps its Wi-Fi
 calibration in one.
+
+Signed-off-by: Akshat Singh <automobilehacks@gmail.com>
 ---
  target/linux/econet/en751221/config-6.18 | 1 +
  1 file changed, 1 insertion(+)
 
 diff --git a/target/linux/econet/en751221/config-6.18 b/target/linux/econet/en751221/config-6.18
-index 280b0e47c6..38c6afa7a0 100644
+index f0e416a75a..f1e69f811f 100644
 --- a/target/linux/econet/en751221/config-6.18
 +++ b/target/linux/econet/en751221/config-6.18
-@@ -122,6 +122,7 @@ CONFIG_MTD_SPI_NAND=y
+@@ -126,6 +126,7 @@ CONFIG_MTD_SPI_NAND=y
  CONFIG_MTD_UBI=y
  CONFIG_MTD_UBI_BEB_LIMIT=13
  CONFIG_MTD_UBI_BLOCK=y

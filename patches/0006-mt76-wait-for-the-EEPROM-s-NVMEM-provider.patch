@@ -1,7 +1,7 @@
-From 019fcb234bc3b57954c5216b26478bcedde4bf00 Mon Sep 17 00:00:00 2001
-From: ShorterKing <84120105+ShorterKing@users.noreply.github.com>
-Date: Sun, 15 Nov 2026 09:36:47 +0000
-Subject: [PATCH 13/15] mt76: wait for the EEPROM's NVMEM provider
+From dfb0a97d09c6320dcc7f8067945bda2fdb7e5db8 Mon Sep 17 00:00:00 2001
+From: Akshat Singh <automobilehacks@gmail.com>
+Date: Sun, 15 Nov 2026 08:21:02 +0000
+Subject: [PATCH 6/7] mt76: wait for the EEPROM's NVMEM provider
 
 mt76_eeprom_init() treats every error from the EEPROM lookup as "not
 found", so when the NVMEM provider of the "eeprom" cell isn't there
@@ -12,10 +12,12 @@ the MT7592's firmware was loaded.
 
 Return -EPROBE_DEFER instead, so the probe waits for the provider, as
 it already does for the MAC address cell.
+
+Signed-off-by: Akshat Singh <automobilehacks@gmail.com>
 ---
  package/kernel/mt76/Makefile                  |  2 +-
- ...-probe-while-eeprom-nvmem-is-missing.patch | 40 +++++++++++++++++++
- 2 files changed, 41 insertions(+), 1 deletion(-)
+ ...-probe-while-eeprom-nvmem-is-missing.patch | 46 +++++++++++++++++++
+ 2 files changed, 47 insertions(+), 1 deletion(-)
  create mode 100644 package/kernel/mt76/patches/102-wifi-mt76-defer-probe-while-eeprom-nvmem-is-missing.patch
 
 diff --git a/package/kernel/mt76/Makefile b/package/kernel/mt76/Makefile
@@ -33,12 +35,13 @@ index dc69493a7f..5c4ed7909c 100644
  PKG_LICENSE_FILES:=
 diff --git a/package/kernel/mt76/patches/102-wifi-mt76-defer-probe-while-eeprom-nvmem-is-missing.patch b/package/kernel/mt76/patches/102-wifi-mt76-defer-probe-while-eeprom-nvmem-is-missing.patch
 new file mode 100644
-index 0000000000..8d5dd5c943
+index 0000000000..d7cf2de1e2
 --- /dev/null
 +++ b/package/kernel/mt76/patches/102-wifi-mt76-defer-probe-while-eeprom-nvmem-is-missing.patch
-@@ -0,0 +1,40 @@
-+From: ShorterKing <84120105+ShorterKing@users.noreply.github.com>
-+Date: Sat, 14 Nov 2026 19:20:00 +0530
+@@ -0,0 +1,46 @@
++From d84ad02045bd694f981657cbd6ed4089c95dd779 Mon Sep 17 00:00:00 2001
++From: Akshat Singh <automobilehacks@gmail.com>
++Date: Sun, 15 Nov 2026 08:21:02 +0000
 +Subject: [PATCH] wifi: mt76: defer probe while the EEPROM's NVMEM provider is
 + missing
 +
@@ -51,6 +54,11 @@ index 0000000000..8d5dd5c943
 +
 +Pass -EPROBE_DEFER on, so the probe waits for the provider, as it does
 +for the MAC address cell.
++
++Signed-off-by: Akshat Singh <automobilehacks@gmail.com>
++---
++ eeprom.c | 12 +++++++++++-
++ 1 file changed, 11 insertions(+), 1 deletion(-)
 +
 +--- a/eeprom.c
 ++++ b/eeprom.c

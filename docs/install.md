@@ -6,6 +6,10 @@ its settings, so you can switch back to it at any time.
 > **Read this first.** This writes to the router's flash. A mistake can
 > leave it unable to boot until you recover it over the serial console.
 > The router may belong to your ISP. Do this at your own risk.
+>
+> Only the Indian units (ACT Fibernet, Tata Play Fiber) are supported. Check
+> yours against [Which units it supports](../README.md#which-units-it-supports)
+> first.
 
 ## You need
 

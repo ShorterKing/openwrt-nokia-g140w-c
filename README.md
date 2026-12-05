@@ -18,6 +18,25 @@ of scope, because their drivers are closed.
 > the OpenWrt pull request are on the [Releases](https://github.com/ShorterKing/openwrt-nokia-g140w-c/releases) page, or build
 > them as in [docs/building.md](docs/building.md).
 
+## Which units it supports
+
+The G-140W-C comes in more than one version, and this port supports only
+one of them: the units that ISPs in India supply (ACT Fibernet, Tata Play
+Fiber). Check yours before you install.
+
+| | Supported (India) | Not supported (for example ex-Oi units from Brazil) |
+|---|---|---|
+| Hardware version (factory data, `ri`) | 3FE47171ABCA | 3FE46330ABAA |
+| Stock firmware version | 3FE47150… | 3FE46343… |
+| Serial console at power-on | `run bootram 0`, then `Press any key in 1 secs` | `Press any key in 3 secs`, then `run kernel 0` |
+| Bootloader | Two stages; banner `EN751221 at Tue Jan 16 16:35:31 CST 2018` | One stage; banner `EN751221 at Thu Aug 3 18:21:54 CST 2017` |
+| Flash layout | Stock firmware slot B at 0x2280000 | Slot B at 0x1780000, and the other partitions moved too |
+
+On the other version the installer refuses the image ("Can't find the
+bootloader's second stage (bootram) in slot A or B") and writes nothing.
+Support for it may come later as a separate image. Until then, keep the
+stock firmware on it.
+
 ## What works
 
 | Feature | Status | Notes |
